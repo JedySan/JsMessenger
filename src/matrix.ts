@@ -4,6 +4,7 @@ import {
   AutoDiscovery,
   ClientEvent,
   createClient,
+  IndexedDBStore,
   type MatrixClient,
 } from "matrix-js-sdk";
 import { decodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api/recovery-key";
@@ -191,11 +192,50 @@ function deleteCryptoDb(prefix: string): Promise<void> {
 }
 const isStoreMismatch = (e: unknown) => /doesn't match the account in the constructor/i.test(String((e as Error)?.message ?? e));
 
+// ---------- кеш чатов ----------
+// Без него при каждом запуске весь список чатов скачивается с сервера заново (на телефоне — долго).
+// С кешем приложение сразу показывает то, что было, и догружает только новое — как Element.
+const syncDbName = (s: Pick<Session, "userId" | "deviceId">) => `jsm-sync-${s.userId}-${s.deviceId}`;
+
+function deleteSyncDb(s: Pick<Session, "userId" | "deviceId">): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const r = indexedDB.deleteDatabase("matrix-js-sdk:" + syncDbName(s));
+      r.onsuccess = r.onerror = r.onblocked = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/** Открыть кеш; если IndexedDB недоступен или кеш битый — работаем без него. */
+async function openSyncStore(session: Session): Promise<IndexedDBStore | undefined> {
+  if (typeof indexedDB === "undefined") return undefined;
+  const open = async () => {
+    const store = new IndexedDBStore({ indexedDB, dbName: syncDbName(session), localStorage });
+    await store.startup();
+    return store;
+  };
+  try {
+    return await open();
+  } catch (e) {
+    console.warn("[sync] кеш не открылся — пересоздаю", e);
+    await deleteSyncDb(session);
+    try {
+      return await open();
+    } catch (e2) {
+      console.warn("[sync] работаю без кеша", e2);
+      return undefined;
+    }
+  }
+}
+
 /** Создаёт клиент, поднимает шифрование и запускает синхронизацию (один раз на аккаунт). */
 export function startClient(session: Session): Promise<MatrixClient> {
   const existing = clients.get(session.userId);
   if (existing) return existing;
   let ref: MatrixClient | null = null;
+  let store: IndexedDBStore | undefined;
   const make = () =>
     (ref = createClient({
       baseUrl: session.baseUrl,
@@ -203,6 +243,7 @@ export function startClient(session: Session): Promise<MatrixClient> {
       deviceId: session.deviceId,
       accessToken: session.accessToken,
       cryptoCallbacks: cryptoCallbacksFor(() => ref),
+      ...(store ? { store } : {}),
     }));
   const initCrypto = (client: MatrixClient, prefix: string) => {
     const init = cryptoQueue.then(() => client.initRustCrypto({ useIndexedDB: true, cryptoDatabasePrefix: prefix }));
@@ -210,6 +251,7 @@ export function startClient(session: Session): Promise<MatrixClient> {
     return init;
   };
   const starting = (async () => {
+    store = await openSyncStore(session);
     let client = make();
     // Хранилище ключей шифрования — IndexedDB, отдельное на каждое устройство
     const prefix = cryptoPrefix(session);
@@ -228,7 +270,7 @@ export function startClient(session: Session): Promise<MatrixClient> {
       setCryptoPrefix(session.userId, fresh);
     }
     // threadSupport: ответы в тредах живут отдельно от основной ленты, как в Element
-    await client.startClient({ initialSyncLimit: 30, lazyLoadMembers: true, threadSupport: true });
+    await client.startClient({ initialSyncLimit: 20, lazyLoadMembers: true, threadSupport: true });
     attachPrivateNames(client); // свои названия личных чатов
     return client;
   })();
@@ -278,6 +320,7 @@ export async function logout(userId: string): Promise<void> {
     } catch {
       /* токен мог уже протухнуть — всё равно чистим локально */
     }
+    await client.store.deleteAllData().catch(() => {}); // кеш чатов
     // раньше здесь не передавали имя хранилища, и ключи шифрования оставались на диске
     await client.clearStores({ cryptoDatabasePrefix: prefix }).catch(() => {});
   } else {
@@ -287,6 +330,7 @@ export async function logout(userId: string): Promise<void> {
   }
   await deleteCryptoDb(prefix);
   if (prefix !== legacyPrefix(userId)) await deleteCryptoDb(legacyPrefix(userId));
+  if (stored?.deviceId) await deleteSyncDb({ userId, deviceId: stored.deviceId });
   setCryptoPrefix(userId, null);
   await clearSession(userId);
 }
