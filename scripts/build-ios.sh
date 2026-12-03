@@ -52,6 +52,15 @@ if [ ! -d src-tauri/gen/apple ]; then
   npx tauri ios init
 fi
 
+# Новые Xcode запускают скрипты сборки в «песочнице», и шаг «Build Rust Code» не может прочитать
+# служебный файл tauri («cli-options-server.json … Operation not permitted») — выключаем её.
+PBX=src-tauri/gen/apple/jsmessenger.xcodeproj/project.pbxproj
+if [ -f "$PBX" ]; then
+  perl -pi -e 's/ENABLE_USER_SCRIPT_SANDBOXING = YES;/ENABLE_USER_SCRIPT_SANDBOXING = NO;/g' "$PBX"
+  grep -q 'ENABLE_USER_SCRIPT_SANDBOXING' "$PBX" ||
+    perl -0pi -e 's/buildSettings = \{/buildSettings = {\n\t\t\t\tENABLE_USER_SCRIPT_SANDBOXING = NO;/g' "$PBX"
+fi
+
 # ---------- сборка ----------
 say "Собираю (первый раз — минут 10)"
 npx tauri ios build --export-method debugging
