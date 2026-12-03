@@ -7,6 +7,7 @@ import {
   setActiveUserId,
   startClient,
   waitForSync,
+  reloadWithoutCache,
   type Session,
 } from "./matrix";
 import Login from "./components/Login";
@@ -23,6 +24,8 @@ export interface Account {
   /** готов (первая синхронизация прошла) */
   client: MatrixClient | null;
   error?: string;
+  /** состояние синхронизации, пока чаты грузятся */
+  sync?: string;
 }
 
 export default function App() {
@@ -40,7 +43,7 @@ export default function App() {
   const start = (session: Session) => {
     startClient(session)
       .then(async (client) => {
-        await waitForSync(client);
+        await waitForSync(client, (sync) => update(session.userId, { sync }));
         update(session.userId, { client, error: undefined });
       })
       .catch((e: unknown) => update(session.userId, { error: errText(e) }));
@@ -151,7 +154,7 @@ export default function App() {
         </div>
       </div>
     );
-  if (!current.client) return <Splash />;
+  if (!current.client) return <Splash sync={current.sync} onReset={() => void reloadWithoutCache(accounts.map((a) => a.session))} />;
 
   return (
     <>
@@ -172,12 +175,32 @@ export default function App() {
   );
 }
 
-function Splash() {
+function Splash({ sync, onReset }: { sync?: string; onReset?: () => void }) {
+  // долго грузится — показываем, что происходит, и даём начать заново без кеша
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 20_000);
+    return () => clearTimeout(t);
+  }, []);
+  const status =
+    sync === "ERROR" || sync === "RECONNECTING"
+      ? tr("Нет связи с Matrix-сервером — пробую снова…")
+      : sync === "CATCHUP"
+        ? tr("Связь восстановилась, догружаю…")
+        : null;
   return (
     <div className="splash">
       <div className="titlebar" data-tauri-drag-region />
       <Logo size={56} />
       <div className="splash-text">{tr("Загружаю чаты…")}</div>
+      {status && <p className="splash-sub">{status}</p>}
+      {slow && onReset && (
+        <div className="modal-actions">
+          <button className="ghost" onClick={onReset}>
+            {tr("Загрузить заново")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -208,25 +208,50 @@ function deleteSyncDb(s: Pick<Session, "userId" | "deviceId">): Promise<void> {
   });
 }
 
-/** Открыть кеш; если IndexedDB недоступен или кеш битый — работаем без него. */
-async function openSyncStore(session: Session): Promise<IndexedDBStore | undefined> {
-  if (typeof indexedDB === "undefined") return undefined;
-  const open = async () => {
-    const store = new IndexedDBStore({ indexedDB, dbName: syncDbName(session), localStorage });
-    await store.startup();
-    return store;
-  };
-  try {
-    return await open();
-  } catch (e) {
-    console.warn("[sync] кеш не открылся — пересоздаю", e);
-    await deleteSyncDb(session);
+const SKIP_KEY = "jsm.noSyncCache";
+const skipCache = new Set<string>(
+  (() => {
     try {
-      return await open();
-    } catch (e2) {
-      console.warn("[sync] работаю без кеша", e2);
-      return undefined;
+      const v = sessionStorage.getItem(SKIP_KEY);
+      sessionStorage.removeItem(SKIP_KEY);
+      return v ? (JSON.parse(v) as string[]) : [];
+    } catch {
+      return [];
     }
+  })(),
+);
+
+/** Кнопка на экране загрузки: стереть кеш чатов и перезапустить приложение (в этот раз без кеша). */
+export async function reloadWithoutCache(sessions: Array<Pick<Session, "userId" | "deviceId">>) {
+  for (const c of clients.values()) void c.then((x) => x.stopClient()).catch(() => {});
+  await Promise.all(sessions.map((s) => Promise.race([deleteSyncDb(s), new Promise((r) => setTimeout(r, 3000))])));
+  try {
+    sessionStorage.setItem(SKIP_KEY, JSON.stringify(sessions.map((s) => s.userId)));
+  } catch {
+    /* перезапустимся с кешем — он уже стёрт */
+  }
+  location.reload();
+}
+
+/** Кеш чатов для клиента (или undefined: нет IndexedDB, либо в этот раз просили без кеша). */
+function makeSyncStore(session: Session): IndexedDBStore | undefined {
+  if (typeof indexedDB === "undefined" || skipCache.has(session.userId)) return undefined;
+  try {
+    return new IndexedDBStore({ indexedDB, dbName: syncDbName(session), localStorage });
+  } catch {
+    return undefined;
+  }
+}
+
+/** Открыть кеш, уже привязанный к клиенту. Не открылся или повис — дальше без кеша (ничего не стираем:
+ *  удаление базы, пока её держит повисшее подключение, на iPhone тоже виснет). */
+async function startSyncStore(store: IndexedDBStore): Promise<boolean> {
+  try {
+    await Promise.race([store.startup(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 10_000))]);
+    return true;
+  } catch (e) {
+    console.warn("[sync] кеш не открылся — работаю без него", e);
+    return false;
   }
 }
 
@@ -251,8 +276,13 @@ export function startClient(session: Session): Promise<MatrixClient> {
     return init;
   };
   const starting = (async () => {
-    store = await openSyncStore(session);
+    // кеш сначала привязывается к клиенту и только потом открывается — так требует matrix-js-sdk
+    store = makeSyncStore(session);
     let client = make();
+    if (store && !(await startSyncStore(store))) {
+      store = undefined;
+      client = make();
+    }
     // Хранилище ключей шифрования — IndexedDB, отдельное на каждое устройство
     const prefix = cryptoPrefix(session);
     try {
@@ -330,16 +360,17 @@ export async function logout(userId: string): Promise<void> {
   }
   await deleteCryptoDb(prefix);
   if (prefix !== legacyPrefix(userId)) await deleteCryptoDb(legacyPrefix(userId));
-  if (stored?.deviceId) await deleteSyncDb({ userId, deviceId: stored.deviceId });
+  if (stored?.deviceId) await Promise.race([deleteSyncDb({ userId, deviceId: stored.deviceId }), new Promise((r) => setTimeout(r, 3000))]);
   setCryptoPrefix(userId, null);
   await clearSession(userId);
 }
 
-/** Ждёт первой успешной синхронизации. */
-export function waitForSync(client: MatrixClient): Promise<void> {
+/** Ждёт первой успешной синхронизации; onState — что сейчас происходит (для экрана загрузки). */
+export function waitForSync(client: MatrixClient, onState?: (state: string) => void): Promise<void> {
   if (client.isInitialSyncComplete()) return Promise.resolve();
   return new Promise((resolve) => {
     const onSync = (state: string) => {
+      onState?.(state);
       if (state === "PREPARED" || state === "SYNCING") {
         client.off(ClientEvent.Sync, onSync);
         resolve();

@@ -823,6 +823,9 @@ const en: Record<string, string> = {
   "Не удалось расшифровать": "Couldn't transcribe",
   "Отложенные сообщения через сервер JsMessenger": "Scheduled messages via the JsMessenger server",
   "Расшифровка голосовых сообщений": "Voice message transcription",
+  "Нет связи с Matrix-сервером — пробую снова…": "Can't reach the Matrix server — retrying…",
+  "Связь восстановилась, догружаю…": "Reconnected, catching up…",
+  "Загрузить заново": "Reload from scratch",
 };
 
 export default en;
