@@ -95,7 +95,8 @@ unzip -q "$IPA" -d "$APPDIR"
 say "Ставлю на «${NAME}»"
 if ! xcrun devicectl device install app --device "$ID" "$APPDIR"/Payload/*.app; then
   rm -rf "$APPDIR"
-  die "Установка не удалась. Проверьте на iPhone: Настройки → Конфиденциальность и безопасность → Режим разработчика (вкл.)"
+  die "Установка не удалась. iPhone должен быть разблокирован (экран включён) и с включённым режимом разработчика.
+  Повторить только установку: ./scripts/build-ios.sh --install-only"
 fi
 rm -rf "$APPDIR"
 say "Установлено. Первый запуск: Настройки → Основные → VPN и управление устройством → ваш Apple ID → Доверять"
