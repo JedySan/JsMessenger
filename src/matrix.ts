@@ -5,8 +5,10 @@ import {
   ClientEvent,
   createClient,
   IndexedDBStore,
+  SetPresence,
   type MatrixClient,
 } from "matrix-js-sdk";
+import { getPrefs, onPrefs } from "./prefs";
 import { decodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api/recovery-key";
 import { tr } from "./i18n";
 import { secretDelete, secretGet, secretSet, secureStoreAvailable } from "./secrets";
@@ -301,6 +303,7 @@ export function startClient(session: Session): Promise<MatrixClient> {
     }
     // threadSupport: ответы в тредах живут отдельно от основной ленты, как в Element
     await client.startClient({ initialSyncLimit: 20, lazyLoadMembers: true, threadSupport: true });
+    applyPresence(client);
     attachPrivateNames(client); // свои названия личных чатов
     return client;
   })();
@@ -378,6 +381,30 @@ export function waitForSync(client: MatrixClient, onState?: (state: string) => v
     };
     client.on(ClientEvent.Sync, onSync);
   });
+}
+
+// ---------- статус «в сети» ----------
+/** Настройка «Показывать, что я в сети»: выключена — для собеседников всегда «не в сети». */
+function applyPresence(client: MatrixClient) {
+  const on = getPrefs().presence;
+  void client.setSyncPresence(on ? undefined : SetPresence.Offline).catch(() => {});
+  if (!on) void client.setPresence({ presence: "offline" }).catch(() => {});
+}
+let lastPresence = getPrefs().presence;
+onPrefs(() => {
+  if (getPrefs().presence === lastPresence) return;
+  lastPresence = getPrefs().presence;
+  for (const c of clients.values()) void c.then(applyPresence).catch(() => {});
+});
+
+/** Выполнить действие, во время которого секретное хранилище открывается этим ключом. */
+export async function withRecoveryKey<T>(key: Uint8Array, fn: () => Promise<T>): Promise<T> {
+  pendingRecoveryKey = key as Uint8Array<ArrayBuffer>;
+  try {
+    return await fn();
+  } finally {
+    pendingRecoveryKey = null;
+  }
 }
 
 // ---------- подтверждение сеанса ----------

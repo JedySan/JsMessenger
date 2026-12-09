@@ -11,7 +11,7 @@ import Composer, { type ComposerMode } from "./Composer";
 import Message, { effectiveContent } from "./Message";
 import { readInfo } from "../receipts";
 import { linkCaptions } from "../caption";
-import { isMarkedUnread, setMarkedUnread } from "../unread";
+import { isMarkedUnread, setMarkedUnread, setReadUpTo } from "../unread";
 import UploadDialog from "./UploadDialog";
 import RoomInfo from "./RoomInfo";
 import { isDirect } from "../rooms";
@@ -124,7 +124,7 @@ export default function RoomView({
       sentFor.current = last.getId()!;
       // Отметка без привязки к треду (как у Element X) + маркер «прочитано до сюда»:
       // по ней сервер обнуляет счётчик непрочитанных и гасит уведомления на телефоне.
-      client.setRoomReadMarkers(room.roomId, last.getId()!, last).catch(() => {
+      setReadUpTo(client, room.roomId, last).catch(() => {
         sentFor.current = "";
       });
     };

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
-import { Check, Copy, MessageSquare, Phone, Video } from "lucide-react";
+import { Ban, Check, Copy, MessageSquare, Phone, Video } from "lucide-react";
+import { ask } from "./Ask";
 import { openDirectChat } from "../rooms";
 import { startCall } from "./CallDevices";
 import { errText } from "../App";
@@ -59,6 +60,19 @@ export default function UserCard({
     }
   };
 
+  // блокировка: сообщения и приглашения от человека перестают приходить (список — в Настройках → Приватность)
+  const [blocked, setBlocked] = useState(() => client.getIgnoredUsers().includes(userId));
+  const toggleBlock = async () => {
+    if (!blocked && !(await ask(tr("Заблокировать {0}? Его сообщения и приглашения перестанут приходить.", profile.name), { ok: tr("Заблокировать"), danger: true }))) return;
+    const list = client.getIgnoredUsers().filter((x) => x !== userId);
+    try {
+      await client.setIgnoredUsers(blocked ? list : [...list, userId]);
+      setBlocked(!blocked);
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+
   const copy = () => {
     navigator.clipboard.writeText(userId).then(() => {
       setCopied(true);
@@ -90,6 +104,11 @@ export default function UserCard({
               <span>{tr("Видеозвонок")}</span>
             </button>
           </div>
+        )}
+        {!me && (
+          <button className={"user-card-block" + (blocked ? "" : " danger")} onClick={() => void toggleBlock()}>
+            <Ban size={14} /> {blocked ? tr("Разблокировать") : tr("Заблокировать")}
+          </button>
         )}
         {error && <p className="form-error">{error}</p>}
       </div>

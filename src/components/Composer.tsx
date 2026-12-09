@@ -24,6 +24,7 @@ import { tr } from "../i18n";
 import { notice } from "./Ask";
 import Avatar from "./Avatar";
 import { searchMembers, searchPeople, type Person } from "../people";
+import { getPrefs } from "../prefs";
 
 /** Текст после «@» до курсора: начало «@» и запрос. */
 function mentionAt(value: string, caret: number): { start: number; query: string } | null {
@@ -248,7 +249,7 @@ export default function Composer({
     updateMention(v, caret);
     // «печатает…» — не чаще раза в 4 секунды
     const now = Date.now();
-    if (v && now - typingSent.current > 4000) {
+    if (v && getPrefs().typing && now - typingSent.current > 4000) {
       typingSent.current = now;
       client.sendTyping(room.roomId, true, 6000).catch(() => {});
     } else if (!v) stopTyping();
@@ -387,7 +388,7 @@ export default function Composer({
     try {
       await rec.start();
       setVoice({ rec, sec: 0, levels: [] });
-      client.sendTyping(room.roomId, true, 30000).catch(() => {});
+      if (getPrefs().typing) client.sendTyping(room.roomId, true, 30000).catch(() => {});
     } catch (e) {
       rec.cancel();
       const denied = e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
@@ -541,8 +542,10 @@ export default function Composer({
         return;
       }
     }
-    // Enter — отправить, Shift+Enter — новая строка; на телефоне Enter — новая строка, отправка — кнопкой (как в Telegram)
-    if (e.key === "Enter" && !e.shiftKey && !narrow) {
+    // Enter — отправить, Shift+Enter — новая строка (или Ctrl/Cmd+Enter — отправить, если так выбрано
+    // в настройках); на телефоне Enter — новая строка, отправка — кнопкой (как в Telegram)
+    const modEnter = getPrefs().sendKey === "mod-enter";
+    if (e.key === "Enter" && !e.shiftKey && !narrow && (modEnter ? e.ctrlKey || e.metaKey : !e.ctrlKey && !e.metaKey)) {
       e.preventDefault();
       send();
     } else if (e.key === "Escape" && mode.kind !== "normal") {

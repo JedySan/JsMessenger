@@ -1,8 +1,9 @@
 // Мост между интерфейсом и Electron: только эти функции видны странице (window.jsmDesktop).
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 contextBridge.exposeInMainWorld("jsmDesktop", {
   platform: process.platform,
+  setZoom: (z) => webFrame.setZoomFactor(Number(z) || 1),
 
   notify: (title, body, roomId, style) => ipcRenderer.invoke("notify", { title, body, roomId, style }),
   onNotificationClick: (cb) => {

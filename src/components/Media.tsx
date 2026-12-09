@@ -9,6 +9,7 @@ import { captionOf } from "../caption";
 import { tr } from "../i18n";
 import { isMobile } from "../platform";
 import { ask, notice } from "./Ask";
+import { getPrefs } from "../prefs";
 import { savedTranscript, transcribe, transcribeError } from "../transcribe";
 import { hasPlus, openPlus } from "../plus";
 
@@ -217,9 +218,23 @@ function boxFor(content: Record<string, any>, max = 360, maxH = 320) {
 }
 
 export function ImageMessage({ client, content, sticker }: { client: MatrixClient; content: Record<string, any>; sticker?: boolean }) {
-  const { url, error } = useBlobUrl(client, content);
+  // в настройках можно выключить автозагрузку фото — тогда грузим по нажатию (уже скачанные показываем сразу)
+  const [allowed, setAllowed] = useState(() => sticker || getPrefs().autoMedia || blobCache.has(cacheKey(content)));
+  const { url, error } = useBlobUrl(client, content, allowed);
   // стикер — не больше 200×200, как в Telegram
   const box = sticker ? boxFor(content, 200, 200) : boxFor(content);
+  if (!allowed)
+    return (
+      <button className="media-box video-poster" style={box} onClick={() => setAllowed(true)}>
+        <span className="play">
+          <Download size={22} />
+        </span>
+        <span className="video-meta">
+          {tr("Фото")}
+          {content.info?.size ? `, ${formatSize(content.info.size)}` : ""}
+        </span>
+      </button>
+    );
   if (error)
     return (
       <span className="msg-locked">

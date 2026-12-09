@@ -4,6 +4,7 @@ import { locale, tr } from "./i18n";
 import { htmlToText } from "./richtext";
 import { CAPTION_FOR, CAPTION_REDACT_REASON, captionOf, fileNameOf } from "./caption";
 import { POLL_START, pollPreview } from "./polls";
+import { getPrefs } from "./prefs";
 
 const VISIBLE = new Set<string>([EventType.RoomMessage, EventType.RoomMessageEncrypted, EventType.Sticker, ...POLL_START]);
 
@@ -17,7 +18,12 @@ function startOfDay(d: Date): number {
 }
 
 export function timeHM(ts: number): string {
-  return new Date(ts).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const clock = getPrefs().clock;
+  return new Date(ts).toLocaleTimeString(locale, {
+    hour: clock === "12" ? "numeric" : "2-digit",
+    minute: "2-digit",
+    ...(clock === "auto" ? {} : { hour12: clock === "12" }),
+  });
 }
 
 /** Время для списка чатов: сегодня — часы, на неделе — день недели, иначе дата. */

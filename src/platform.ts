@@ -15,6 +15,8 @@ export interface ScreenSource {
 
 export interface ElectronBridge {
   platform: string;
+  /** масштаб окна (как Ctrl +/−) */
+  setZoom?(z: number): void;
   /** style: "popup" — свои всплывашки (по умолчанию), "system" — уведомления системы */
   notify(title: string, body: string, roomId: string, style?: "popup" | "system"): Promise<boolean>;
   onNotificationClick(cb: (roomId: string) => void): () => void;

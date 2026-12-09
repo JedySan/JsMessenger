@@ -181,6 +181,11 @@ async function writeBlob(name: string, blob: Blob, saveAs: boolean): Promise<str
   return join(await base.dir(), file);
 }
 
+/** Сохранить свой файл (ключи, экспорт): с выбором места, где это возможно. null — отменили. */
+export function saveFile(name: string, blob: Blob): Promise<string | null | undefined> {
+  return writeBlob(name, blob, true);
+}
+
 /**
  * Скачать вложение: в «Загрузки» (saveAs = false) или в выбранное место.
  * Возвращает путь (если известен); null — отменили выбор места.

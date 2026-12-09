@@ -14,6 +14,7 @@ import { plural } from "../i18n";
 import { tr } from "../i18n";
 import { notice } from "./Ask";
 import { isAppFocused, onAppFocus } from "../focus";
+import { sendThreadRead } from "../unread";
 
 export function PanelHead({ title, onClose, onBack }: { title: string; onClose: () => void; onBack?: () => void }) {
   return (
@@ -79,7 +80,7 @@ export function ThreadPanel({
       const last = thread?.lastReply();
       if (!last || last.isSending() || !isAppFocused()) return;
       if (thread!.getEventReadUpTo(client.getSafeUserId(), true) === last.getId()) return;
-      client.sendReadReceipt(last).catch(() => {});
+      sendThreadRead(client, last).catch(() => {});
     };
     send();
     return onAppFocus(send);

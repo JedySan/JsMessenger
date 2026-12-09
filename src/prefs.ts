@@ -12,9 +12,51 @@ export interface Prefs {
   muteUntil: number;
   /** окно перед входом в звонок: проверить и выключить камеру/микрофон */
   callLobby: boolean;
+
+  // ---- внешний вид ----
+  /** тема: как в системе, светлая или тёмная */
+  theme: "system" | "light" | "dark";
+  /** цвет акцента (id из appearance.ts) */
+  accent: string;
+  /** масштаб интерфейса: 0.9 … 1.3 */
+  zoom: number;
+  /** плотность списка чатов */
+  density: "normal" | "compact";
+
+  // ---- чаты ----
+  /** отправка: Enter (новая строка — Shift+Enter) или Ctrl/Cmd+Enter */
+  sendKey: "enter" | "mod-enter";
+  /** фото и видео загружаются сами (иначе — по нажатию) */
+  autoMedia: boolean;
+  /** часы: 24 или 12 (AM/PM); "auto" — как в языке */
+  clock: "auto" | "24" | "12";
+
+  // ---- приватность ----
+  /** отметки о прочтении видят собеседники (иначе — только мои устройства) */
+  readReceipts: boolean;
+  /** показывать собеседникам «печатает…» */
+  typing: boolean;
+  /** показывать статус «в сети» */
+  presence: boolean;
 }
 const KEY = "jsm.prefs";
-const DEFAULTS: Prefs = { sound: true, notifyStyle: "popup", unified: true, muteUntil: 0, callLobby: true };
+const DEFAULTS: Prefs = {
+  sound: true,
+  notifyStyle: "popup",
+  unified: true,
+  muteUntil: 0,
+  callLobby: true,
+  theme: "system",
+  accent: "teal",
+  zoom: 1,
+  density: "normal",
+  sendKey: "enter",
+  autoMedia: true,
+  clock: "auto",
+  readReceipts: true,
+  typing: true,
+  presence: true,
+};
 
 let prefs: Prefs = (() => {
   try {
@@ -26,6 +68,11 @@ let prefs: Prefs = (() => {
 const listeners = new Set<() => void>();
 
 export const getPrefs = () => prefs;
+/** Подписка на изменения настроек вне React. */
+export function onPrefs(f: () => void): () => void {
+  listeners.add(f);
+  return () => listeners.delete(f);
+}
 export function setPref<K extends keyof Prefs>(k: K, v: Prefs[K]) {
   prefs = { ...prefs, [k]: v };
   try {

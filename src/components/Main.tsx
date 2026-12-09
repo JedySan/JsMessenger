@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { KnownMembership, UserEvent, type MatrixClient } from "matrix-js-sdk";
-import { ArrowLeftRight, Bell, BellOff, Gem, MessageSquareHeart, SmilePlus, Check, Layers, MessageSquare, UserPlus, VolumeX, Download, Info, LogOut, MonitorSmartphone, MoreHorizontal, PhoneCall, Power, ShieldAlert, Languages, UserRound } from "lucide-react";
+import { Settings2, ArrowLeftRight, Bell, BellOff, Gem, MessageSquareHeart, UserPlus, Download, Info, LogOut, MonitorSmartphone, MoreHorizontal, PhoneCall, Power, ShieldAlert, UserRound } from "lucide-react";
 import { useClientUpdates, useNarrow } from "../hooks";
 import type { Account } from "../App";
 import { SettingsPage, SpacesPage, TabBar, type Tab } from "./MobileNav";
@@ -25,8 +25,8 @@ import FeedbackDialog from "./FeedbackDialog";
 import { LobbyHost } from "./CallDevices";
 import ReactionsDialog from "./ReactionsDialog";
 import PlusDialog from "./PlusDialog";
+import SettingsDialog from "./Settings";
 import { usePlus } from "../plus";
-import { useQuickReactions } from "../reactions";
 import ProfileDialog from "./Profile";
 import Toasts from "./Toasts";
 import UpdateBanner from "./UpdateBanner";
@@ -37,18 +37,16 @@ import { attachIncomingCalls } from "../incoming";
 import {
   checkForUpdate,
   initAutostartOnce,
-  isAutostartEnabled,
   quitApp,
-  setAutostart,
   startUpdateChecks,
   updaterEnabled,
 } from "../desktop";
 import { PopupMenu, type MenuItem } from "./ui";
-import { electron, isDesktop } from "../platform";
+import { isDesktop } from "../platform";
 import { isNotifyMuted, setPref, usePrefs } from "../prefs";
 import { timeHM } from "../format";
-import { attachNotifications, onNotificationClick, testNotification, unreadTotal, updateBadge } from "../notifications";
-import { LANGS, lang, setLang, tr } from "../i18n";
+import { attachNotifications, onNotificationClick, unreadTotal, updateBadge } from "../notifications";
+import { tr } from "../i18n";
 import { ask, notice } from "./Ask";
 
 export default function Main({
@@ -86,24 +84,23 @@ export default function Main({
   const [showFeedback, setShowFeedback] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
   const [showPlus, setShowPlus] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   useEffect(() => {
     const open = () => setShowPlus(true);
     window.addEventListener("jsm-open-plus", open);
     return () => window.removeEventListener("jsm-open-plus", open);
   }, []);
   const plus = usePlus(client);
-  const quickReactions = useQuickReactions();
   const [showProfile, setShowProfile] = useState(false);
   const [, bumpProfile] = useState(0);
   const [meMenu, setMeMenu] = useState<{ x: number; y: number } | null>(null);
-  const [autostart, setAutostartState] = useState(false);
   const [canUpdate, setCanUpdate] = useState(false);
 
   // Настольные возможности: автообновление и автозапуск
   useEffect(() => {
     startUpdateChecks();
     updaterEnabled().then(setCanUpdate);
-    initAutostartOnce().then(() => isAutostartEnabled().then(setAutostartState));
+    void initAutostartOnce();
   }, []);
 
   // Уведомления: не показываем по открытой комнате, если окно активно
@@ -263,63 +260,22 @@ export default function Main({
             { label: tr("Сеансы и устройства"), icon: <MonitorSmartphone size={15} />, onClick: () => setShowSessions(true) },
             {
               sep: true,
-              label: tr("Звук уведомлений"),
-              icon: prefs.sound ? <Check size={15} /> : <VolumeX size={15} />,
-              hint: prefs.sound ? tr("вкл.") : tr("выкл."),
-              onClick: () => setPref("sound", !prefs.sound),
+              label: tr("Настройки"),
+              icon: <Settings2 size={15} />,
+              onClick: () => setShowSettings(true),
             },
             {
               // «Не беспокоить»: из меню — до включения; на 1 и 8 часов — в меню значка в трее
-              label: tr("Быстрые реакции"),
-              icon: <SmilePlus size={15} />,
-              hint: quickReactions.slice(0, 3).join(""),
-              onClick: () => setShowReactions(true),
-            },
-            {
               label: tr("Не беспокоить"),
               icon: muted ? <BellOff size={15} /> : <Bell size={15} />,
               hint: !muted ? tr("выкл.") : prefs.muteUntil === -1 ? tr("вкл.") : tr("до {0}", timeHM(prefs.muteUntil)),
               onClick: () => setPref("muteUntil", muted ? 0 : -1),
             },
             {
-              // Windows и Linux: свои всплывашки как в Telegram или уведомления системы
-              label: tr("Всплывающие уведомления"),
-              icon: prefs.notifyStyle === "popup" ? <Check size={15} /> : <MessageSquare size={15} />,
-              hint: prefs.notifyStyle === "popup" ? tr("как в Telegram") : tr("системные"),
-              hidden: !electron(),
-              onClick: () => setPref("notifyStyle", prefs.notifyStyle === "popup" ? "system" : "popup"),
-            },
-            {
-              label: tr("Все аккаунты в одном списке"),
-              icon: prefs.unified ? <Check size={15} /> : <Layers size={15} />,
-              hidden: accounts.length < 2,
-              onClick: () => setPref("unified", !prefs.unified),
-            },
-            {
-              label: tr("Проверить уведомления"),
-              icon: <Bell size={15} />,
-              onClick: () => testNotification().then((msg) => notice(msg)),
-            },
-            {
-              label: tr("Запускать при входе в систему"),
-              icon: autostart ? <Check size={15} /> : <Power size={15} />,
-              hidden: !isDesktop(),
-              onClick: () =>
-                setAutostart(!autostart)
-                  .then(() => setAutostartState(!autostart))
-                  .catch((e) => notice(tr("Не удалось изменить автозапуск: {0}", e))),
-            },
-            {
               label: tr("Проверить обновления"),
               icon: <Download size={15} />,
               hidden: !canUpdate,
               onClick: () => checkForUpdate(false),
-            },
-            {
-              // переключаем по кругу; язык меняется после перезапуска интерфейса
-              label: tr("Язык: {0}", LANGS.find((l) => l.id === lang)?.name ?? lang),
-              icon: <Languages size={15} />,
-              onClick: () => setLang(LANGS[(LANGS.findIndex((l) => l.id === lang) + 1) % LANGS.length].id),
             },
             {
               sep: true,
@@ -523,6 +479,18 @@ export default function Main({
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
       <LobbyHost />
       {showPlus && <PlusDialog client={client} onClose={() => setShowPlus(false)} />}
+      {showSettings && (
+        <SettingsDialog
+          client={client}
+          accounts={accounts.length}
+          onClose={() => setShowSettings(false)}
+          onQuickReactions={() => setShowReactions(true)}
+          onVerify={() => {
+            setShowSettings(false);
+            setShowVerify(true);
+          }}
+        />
+      )}
       {showReactions && <ReactionsDialog onClose={() => setShowReactions(false)} />}
       {showFeedback && <FeedbackDialog client={client} onClose={() => setShowFeedback(false)} />}
       {showProfile && <ProfileDialog client={client} onClose={() => setShowProfile(false)} />}

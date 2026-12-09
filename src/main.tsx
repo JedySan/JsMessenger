@@ -7,6 +7,10 @@ import { setupIOS } from "./ios";
 import { lang } from "./i18n";
 import "@fontsource-variable/onest";
 import "./styles.css";
+import { startAppearance } from "./appearance";
+
+// тема, цвет, масштаб — до первой отрисовки, чтобы не мигало
+startAppearance();
 
 // На Linux у окна обычная системная рамка — отступы под «светофор» macOS не нужны
 if (window.jsmDesktop) {
