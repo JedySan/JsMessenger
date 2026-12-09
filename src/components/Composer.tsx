@@ -25,6 +25,8 @@ import { notice } from "./Ask";
 import Avatar from "./Avatar";
 import { searchMembers, searchPeople, type Person } from "../people";
 import { getPrefs } from "../prefs";
+import { useFeature } from "../features";
+import { pluginCommands, tryPluginCommand } from "../plugins";
 
 /** Текст после «@» до курсора: начало «@» и запрос. */
 function mentionAt(value: string, caret: number): { start: number; query: string } | null {
@@ -265,6 +267,12 @@ export default function Composer({
     const current = mode;
     const editingMedia = current.kind === "edit" && isCaptionable(effectiveContent(current.ev));
     if (!body && !editingMedia) return; // пустая подпись — убрать её; пустой текст — не отправляем
+    // команда плагина (/имя аргументы) — выполняет плагин, в чат ничего не уходит
+    if (current.kind === "normal" && body.startsWith("/") && pluginCommands().some((c) => c.name === body.slice(1).split(/\s/)[0])) {
+      setText("");
+      void tryPluginCommand(body, room.roomId, notice);
+      return;
+    }
     setText(current.kind === "edit" ? draftBeforeEdit.current : "");
     setMode({ kind: "normal" });
     setMention(null);
@@ -343,6 +351,10 @@ export default function Composer({
 
   // ---------- отложенное сообщение: сервер отправит в назначенное время ----------
   const [schedOpen, setSchedOpen] = useState(false);
+  const voiceOn = useFeature("voice");
+  const scheduledOn = useFeature("scheduled");
+  const pollsOn = useFeature("polls");
+  const notesOn = useFeature("videoNotes");
   const openSchedule = () => {
     if (mode.kind === "edit") return;
     if (!text.trim()) return notice(tr("Сначала напишите сообщение — потом выберите, когда его отправить"));
@@ -683,7 +695,7 @@ export default function Composer({
             onClose={() => setEmojiOpen(false)}
           />
         )}
-        {!text.trim() && mode.kind !== "edit" ? (
+        {!text.trim() && mode.kind !== "edit" && voiceOn ? (
           <button className="send-btn mic" onClick={() => void startVoice()} title={tr("Записать голосовое")} aria-label={tr("Записать голосовое")}>
             <Mic size={18} />
           </button>
@@ -694,9 +706,9 @@ export default function Composer({
             onContextMenu={(e) => {
               // правый клик / долгое нажатие — «Отправить позже»
               e.preventDefault();
-              openSchedule();
+              if (scheduledOn) openSchedule();
             }}
-            {...longPressProps(openSchedule)}
+            {...longPressProps(() => scheduledOn && openSchedule())}
             disabled={!text.trim() && !editCaption}
             title={tr("Отправить (Enter). Правый клик — отправить позже")}
             aria-label={tr("Отправить")}
@@ -711,9 +723,9 @@ export default function Composer({
           at={attachMenu}
           onClose={() => setAttachMenu(null)}
           onFile={() => fileInput.current?.click()}
-          onPoll={() => setPollOpen(true)}
-          onSchedule={mode.kind === "edit" ? undefined : openSchedule}
-          onNote={canRecordVideoNote() ? () => setNoteOpen(true) : undefined}
+          onPoll={pollsOn ? () => setPollOpen(true) : undefined}
+          onSchedule={mode.kind === "edit" || !scheduledOn ? undefined : openSchedule}
+          onNote={canRecordVideoNote() && notesOn ? () => setNoteOpen(true) : undefined}
         />
       )}
       {pollOpen && <PollDialog client={client} room={room} onClose={() => setPollOpen(false)} />}
@@ -754,7 +766,7 @@ function AttachMenu({
   at: { x: number; y: number };
   onClose: () => void;
   onFile: () => void;
-  onPoll: () => void;
+  onPoll?: () => void;
   onNote?: () => void;
   onSchedule?: () => void;
 }) {
@@ -767,7 +779,7 @@ function AttachMenu({
       items={[
         { label: tr("Фото или файл"), icon: <ImagePlus size={15} />, onClick: onFile },
         { label: tr("Видеосообщение"), icon: <CircleDot size={15} />, onClick: () => onNote?.(), hidden: !onNote },
-        { label: tr("Опрос"), icon: <BarChart3 size={15} />, onClick: onPoll },
+        { label: tr("Опрос"), icon: <BarChart3 size={15} />, onClick: () => onPoll?.(), hidden: !onPoll },
         { label: tr("Отправить позже"), icon: <CalendarClock size={15} />, onClick: () => onSchedule?.(), hidden: !onSchedule },
       ]}
     />

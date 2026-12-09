@@ -22,6 +22,7 @@ import { tr } from "../i18n";
 import { notice } from "./Ask";
 import { isAppFocused, onAppFocus } from "../focus";
 import MediaPanel from "./MediaPanel";
+import { useFeature } from "../features";
 
 type Panel =
   | { kind: "info" }
@@ -192,13 +193,17 @@ export default function RoomView({
     }
   };
 
+  const threadsOn = useFeature("threads");
+  const callsOn = useFeature("calls");
   const actions = {
     onReply: (ev: MatrixEvent) => setMode({ kind: "reply", ev }),
     onEdit: (ev: MatrixEvent) => setMode({ kind: "edit", ev }),
-    onThread: (ev: MatrixEvent) => {
-      if (panel?.kind === "info") onToggleInfo();
-      setPanel({ kind: "thread", rootId: ev.getId()! });
-    },
+    onThread: threadsOn
+      ? (ev: MatrixEvent) => {
+          if (panel?.kind === "info") onToggleInfo();
+          setPanel({ kind: "thread", rootId: ev.getId()! });
+        }
+      : undefined,
   };
 
   // ---------- перетаскивание файлов ----------
@@ -294,7 +299,7 @@ export default function RoomView({
           </>
         )}
         <div className="room-head-actions">
-        <CallButtons client={client} room={room} />
+        {callsOn && <CallButtons client={client} room={room} />}
         {narrow && (
           <button
             className="icon-btn"

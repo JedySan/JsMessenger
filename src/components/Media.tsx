@@ -12,6 +12,7 @@ import { ask, notice } from "./Ask";
 import { getPrefs } from "../prefs";
 import { savedTranscript, transcribe, transcribeError } from "../transcribe";
 import { hasPlus, openPlus } from "../plus";
+import { useFeature } from "../features";
 
 // ---------- общая загрузка с кэшем ----------
 const blobCache = new Map<string, Promise<string>>();
@@ -278,6 +279,7 @@ export function VoiceMessage({ client, content }: { client: MatrixClient; conten
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(total);
   const [rate, setRate] = useState(1);
+  const transcribeOn = useFeature("transcribe");
   const [tx, setTx] = useState<TxState>(() => ({ text: savedTranscript(content), busy: false, queue: 0, open: false }));
 
   useEffect(() => () => audio.current?.pause(), []);
@@ -379,7 +381,7 @@ export function VoiceMessage({ client, content }: { client: MatrixClient; conten
       <button className="voice-rate" onClick={nextRate} title={tr("Скорость")}>
         {rate === 1.5 ? "1,5×" : `${rate}×`}
       </button>
-      <TranscribeButton tr_={tx} onClick={() => void runTranscribe()} />
+      {(transcribeOn || tx.text !== undefined) && <TranscribeButton tr_={tx} onClick={() => void runTranscribe()} />}
     </div>
     {tx.open && (tx.text !== undefined || tx.busy) && (
       <div className="voice-text">

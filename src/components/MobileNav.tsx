@@ -8,6 +8,7 @@ import { AccountMark } from "./RoomList";
 import { openDialog } from "./DialogHost";
 import type { MenuItem } from "./ui";
 import { plural, tr } from "../i18n";
+import { feature } from "../features";
 
 export type Tab = "chats" | "dms" | "spaces" | "settings";
 
@@ -43,7 +44,7 @@ export function TabBar({
   const tabs: Array<{ id: Tab; label: string; icon: ReactNode; badge?: number }> = [
     { id: "chats", label: tr("Чаты"), icon: <MessagesSquare size={22} />, badge: all.total + chatsExtra },
     { id: "dms", label: tr("Личные"), icon: <User size={22} />, badge: dms.total },
-    { id: "spaces", label: tr("Пространства"), icon: <LayoutGrid size={22} /> },
+    ...(feature("spaces") ? [{ id: "spaces" as Tab, label: tr("Пространства"), icon: <LayoutGrid size={22} /> }] : []),
     { id: "settings", label: tr("Настройки"), icon: <Settings size={22} />, badge: settingsBadge },
   ];
   return (

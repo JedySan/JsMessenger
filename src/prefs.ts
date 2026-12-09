@@ -38,6 +38,12 @@ export interface Prefs {
   typing: boolean;
   /** показывать статус «в сети» */
   presence: boolean;
+
+  // ---- расширения ----
+  /** выключенные функции (features.ts): false — выключена */
+  features: Record<string, boolean>;
+  /** тема оформления из файла (themes.ts), "" — без неё */
+  customTheme: string;
 }
 const KEY = "jsm.prefs";
 const DEFAULTS: Prefs = {
@@ -56,6 +62,8 @@ const DEFAULTS: Prefs = {
   readReceipts: true,
   typing: true,
   presence: true,
+  features: {},
+  customTheme: "",
 };
 
 let prefs: Prefs = (() => {

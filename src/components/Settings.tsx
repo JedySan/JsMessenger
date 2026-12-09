@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MatrixClient } from "matrix-js-sdk";
 import {
+  Puzzle,
+  AlertTriangle,
+  Blocks,
+  Link,
+  Trash2,
   Bell,
   Check,
   Copy,
@@ -29,8 +34,22 @@ import { isAutostartEnabled, setAutostart } from "../desktop";
 import { exportKeys, importKeys, keyStatus, setUpRecovery, type KeyStatus } from "../keys";
 import { saveFile } from "../downloads";
 import { errText } from "../App";
+import { FEATURES, setFeature } from "../features";
+import {
+  PERMISSIONS,
+  fetchPlugin,
+  installPlugin,
+  parsePlugin,
+  pluginCommands,
+  pluginTemplate,
+  removePlugin,
+  setPluginEnabled,
+  usePlugins,
+  type Plugin,
+} from "../plugins";
+import { addTheme, fetchTheme, listThemes, parseTheme, removeTheme, themeTemplate } from "../themes";
 
-export type SettingsSection = "appearance" | "chats" | "privacy" | "notify" | "keys" | "general";
+export type SettingsSection = "appearance" | "chats" | "privacy" | "notify" | "keys" | "features" | "plugins" | "general";
 
 const SECTIONS: Array<{ id: SettingsSection; icon: ReactNode; title: () => string }> = [
   { id: "appearance", icon: <Palette size={16} />, title: () => tr("Внешний вид") },
@@ -38,6 +57,8 @@ const SECTIONS: Array<{ id: SettingsSection; icon: ReactNode; title: () => strin
   { id: "privacy", icon: <UserX size={16} />, title: () => tr("Приватность") },
   { id: "notify", icon: <Bell size={16} />, title: () => tr("Уведомления и звонки") },
   { id: "keys", icon: <KeyRound size={16} />, title: () => tr("Ключи шифрования") },
+  { id: "features", icon: <Blocks size={16} />, title: () => tr("Функции") },
+  { id: "plugins", icon: <Puzzle size={16} />, title: () => tr("Плагины") },
   { id: "general", icon: <Settings2 size={16} />, title: () => tr("Общее") },
 ];
 
@@ -75,6 +96,8 @@ export default function SettingsDialog({
           {section === "privacy" && <Privacy client={client} />}
           {section === "notify" && <Notify />}
           {section === "keys" && <Keys client={client} onVerify={onVerify} setBusy={setBusy} />}
+          {section === "features" && <Features />}
+          {section === "plugins" && <Plugins />}
           {section === "general" && <General />}
         </div>
       </div>
@@ -136,6 +159,7 @@ function Appearance() {
           ))}
         </div>
       </Group>
+      <Themes />
       {!isMobile() && (
         <Group title={tr("Масштаб интерфейса")}>
           <Choice value={p.zoom} onChange={(v) => setPref("zoom", v)} options={ZOOMS.map((z) => ({ id: z, label: `${Math.round(z * 100)}%` }))} />
@@ -152,6 +176,261 @@ function Appearance() {
         />
       </Group>
     </>
+  );
+}
+
+// ---------- темы оформления ----------
+function Themes() {
+  const p = usePrefs();
+  const [list, setList] = useState(listThemes);
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const install = (t: ReturnType<typeof parseTheme>) => {
+    addTheme(t);
+    setList(listThemes());
+    setPref("customTheme", t.id);
+    notice(tr("Тема «{0}» установлена", t.name));
+  };
+  return (
+    <Group title={tr("Тема оформления")}>
+      <div className="settings-list">
+        {[{ id: "", name: tr("Стандартная"), builtin: true, author: undefined }, ...list].map((t) => (
+          <label key={t.id} className={"settings-list-row theme-row" + (p.customTheme === t.id ? " on" : "")}>
+            <input type="radio" name="theme" checked={p.customTheme === t.id} onChange={() => setPref("customTheme", t.id)} />
+            <span>
+              {t.id === "builtin:paper" ? tr("Бумага") : t.name}
+              {t.author && <small> · {t.author}</small>}
+            </span>
+            {!t.builtin && (
+              <button
+                className="icon-btn small"
+                title={tr("Удалить")}
+                aria-label={tr("Удалить")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  removeTheme(t.id);
+                  setList(listThemes());
+                }}
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
+          </label>
+        ))}
+      </div>
+      {url !== null ? (
+        <form
+          className="settings-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBusy(true);
+            void fetchTheme(url)
+              .then((t) => {
+                install(t);
+                setUrl(null);
+              })
+              .catch((err) => notice(errText(err)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          <input className="text-input" autoFocus placeholder="https://…/theme.json" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <div className="modal-actions start">
+            <button type="button" onClick={() => setUrl(null)}>
+              {tr("Отмена")}
+            </button>
+            <button type="submit" className="primary" disabled={busy || !url.trim()}>
+              {busy ? tr("Скачиваю…") : tr("Установить")}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="modal-actions start">
+          <button onClick={() => file.current?.click()}>
+            <Upload size={15} /> {tr("Из файла")}
+          </button>
+          <button onClick={() => setUrl("")}>
+            <Link size={15} /> {tr("По ссылке")}
+          </button>
+          <button onClick={() => void saveFile("jsmessenger-theme.json", new Blob([themeTemplate()], { type: "application/json" }))}>
+            <Download size={15} /> {tr("Образец темы")}
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept=".json,.css,application/json,text/css"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f)
+                void f
+                  .text()
+                  .then((text) => install(parseTheme(text, f.name)))
+                  .catch((err) => notice(errText(err)));
+            }}
+          />
+        </div>
+      )}
+      <p className="settings-note">{tr("Тема меняет цвета и может добавить свой CSS. Загрузка картинок и шрифтов из интернета в темах отключена.")}</p>
+    </Group>
+  );
+}
+
+// ---------- функции ----------
+function Features() {
+  const p = usePrefs();
+  return (
+    <Group title={tr("Что показывать")}>
+      <p className="settings-note">{tr("Выключите то, чем не пользуетесь, — кнопки и пункты меню пропадут. Ничего не удаляется.")}</p>
+      {FEATURES.map((f) => (
+        <Toggle key={f.id} checked={p.features?.[f.id] !== false} onChange={(v) => setFeature(f.id, v)} label={f.name()} hint={f.hint()} />
+      ))}
+    </Group>
+  );
+}
+
+// ---------- плагины ----------
+function Plugins() {
+  const list = usePlugins();
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<Plugin | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const cmds = pluginCommands();
+  const fail = (e: unknown) => notice(errText(e));
+  return (
+    <>
+      <Group title={tr("Установленные")}>
+        {list.length ? (
+          <div className="plugin-list">
+            {list.map((p) => (
+              <div key={p.id} className="plugin-card">
+                <div className="plugin-top">
+                  <span className="plugin-name">
+                    <b>{p.name}</b>
+                    {p.version && <small> {p.version}</small>}
+                    {p.author && <small> · {p.author}</small>}
+                  </span>
+                  <input type="checkbox" className="switch" checked={p.enabled} onChange={(e) => setPluginEnabled(p.id, e.target.checked)} aria-label={tr("Включён")} />
+                  <button
+                    className="icon-btn small"
+                    title={tr("Удалить")}
+                    aria-label={tr("Удалить")}
+                    onClick={() => void ask(tr("Удалить плагин «{0}» и его данные?", p.name), { ok: tr("Удалить"), danger: true }).then((ok) => ok && removePlugin(p.id))}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+                {p.description && <p className="settings-note">{p.description}</p>}
+                <PermissionList perms={p.permissions} />
+                {p.enabled && cmds.some((c) => c.pluginId === p.id) && (
+                  <p className="settings-note">
+                    {tr("Команды:")} {cmds.filter((c) => c.pluginId === p.id).map((c) => "/" + c.name).join(", ")}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="settings-note">{tr("Плагинов пока нет.")}</p>
+        )}
+      </Group>
+      <Group title={tr("Установить")}>
+        {url !== null ? (
+          <form
+            className="settings-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setBusy(true);
+              void fetchPlugin(url)
+                .then((p) => {
+                  setConfirm(p);
+                  setUrl(null);
+                })
+                .catch(fail)
+                .finally(() => setBusy(false));
+            }}
+          >
+            <input className="text-input" autoFocus placeholder="https://…/plugin.js" value={url} onChange={(e) => setUrl(e.target.value)} />
+            <div className="modal-actions start">
+              <button type="button" onClick={() => setUrl(null)}>
+                {tr("Отмена")}
+              </button>
+              <button type="submit" className="primary" disabled={busy || !url.trim()}>
+                {busy ? tr("Скачиваю…") : tr("Далее")}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="modal-actions start">
+            <button onClick={() => file.current?.click()}>
+              <Upload size={15} /> {tr("Из файла")}
+            </button>
+            <button onClick={() => setUrl("")}>
+              <Link size={15} /> {tr("По ссылке")}
+            </button>
+            <button onClick={() => void saveFile("jsmessenger-plugin-example.js", new Blob([pluginTemplate()], { type: "text/javascript" }))}>
+              <Download size={15} /> {tr("Образец плагина")}
+            </button>
+            <input
+              ref={file}
+              type="file"
+              accept=".js,text/javascript,application/javascript"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f)
+                  void f
+                    .text()
+                    .then((t) => setConfirm(parsePlugin(t, f.name)))
+                    .catch(fail);
+              }}
+            />
+          </div>
+        )}
+        <p className="settings-note">
+          {tr("Плагин работает в изолированной песочнице: у него нет доступа к вашим ключам, паролю и сообщениям — только то, что вы разрешите. Ставьте плагины только от тех, кому доверяете.")}
+        </p>
+      </Group>
+      {confirm && (
+        <div className="modal-bg nested" onClick={() => setConfirm(null)}>
+          <div className="card modal" onClick={(e) => e.stopPropagation()}>
+            <h2>{tr("Установить «{0}»?", confirm.name)}</h2>
+            {confirm.description && <p className="modal-text">{confirm.description}</p>}
+            <p className="modal-text">{confirm.permissions.length ? tr("Плагин просит разрешения:") : tr("Плагин не просит никаких разрешений.")}</p>
+            <PermissionList perms={confirm.permissions} />
+            <div className="modal-actions">
+              <button onClick={() => setConfirm(null)}>{tr("Отмена")}</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  installPlugin(confirm);
+                  setConfirm(null);
+                  notice(tr("Плагин «{0}» установлен", confirm.name));
+                }}
+              >
+                {tr("Установить")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PermissionList({ perms }: { perms: Plugin["permissions"] }) {
+  if (!perms.length) return null;
+  return (
+    <ul className="perm-list">
+      {perms.map((p) => (
+        <li key={p} className={PERMISSIONS[p].risky ? "risky" : ""}>
+          {PERMISSIONS[p].risky && <AlertTriangle size={13} />} {PERMISSIONS[p].name()}
+        </li>
+      ))}
+    </ul>
   );
 }
 

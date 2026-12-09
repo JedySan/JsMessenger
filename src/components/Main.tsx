@@ -48,6 +48,8 @@ import { timeHM } from "../format";
 import { attachNotifications, onNotificationClick, unreadTotal, updateBadge } from "../notifications";
 import { tr } from "../i18n";
 import { ask, notice } from "./Ask";
+import { useFeature } from "../features";
+import { startPlugins } from "../plugins";
 
 export default function Main({
   client,
@@ -85,6 +87,9 @@ export default function Main({
   const [showReactions, setShowReactions] = useState(false);
   const [showPlus, setShowPlus] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const spacesOn = useFeature("spaces");
+  // плагины работают от имени открытого аккаунта
+  useEffect(() => startPlugins(client, notice), [client]);
   useEffect(() => {
     const open = () => setShowPlus(true);
     window.addEventListener("jsm-open-plus", open);
@@ -314,14 +319,14 @@ export default function Main({
 
   return (
     <div className={"layout " + (mobileView === "content" && (room || space) ? "show-content" : "show-list")}>
-      <SpaceBar
+      {spacesOn && <SpaceBar
         client={client}
         scope={scope}
         onScope={changeScope}
         others={unifiedOthers}
         order={accountOrder}
         onForeignSpace={(c, id) => onOpenInAccount(c.getSafeUserId(), id)}
-      />
+      />}
       <aside className="sidebar">
         <div className="titlebar" data-tauri-drag-region />
         <div className="me-row">

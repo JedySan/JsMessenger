@@ -29,6 +29,7 @@ import {
   Sticker as StickerIcon,
   TextSelect,
   Trash2,
+  Puzzle,
 } from "lucide-react";
 import { listTime, stripReplyFallback, timeHM } from "../format";
 import { htmlToText, linkify, sanitizeMessageHtml } from "../richtext";
@@ -53,6 +54,8 @@ import { plural } from "../i18n";
 import { CAPTION_REDACT_REASON, captionEventOf, captionOf, fileNameOf, mergeCaption } from "../caption";
 import { tr } from "../i18n";
 import { ask, notice } from "./Ask";
+import { feature, useFeature } from "../features";
+import { runPluginAction, usePluginActions } from "../plugins";
 
 export interface MessageActions {
   onReply: (ev: MatrixEvent) => void;
@@ -167,6 +170,7 @@ export default function Message({
 
   const react = (key: string) => toggleReaction(client, room, ev, key);
   const quick = useQuickReactions();
+  const reactionsOn = useFeature("reactions");
   const thread = actions.onThread ? ev.getThread() : undefined;
   const threadCount = thread && ev.isThreadRoot ? thread.length : 0;
   const pinned = pinnedIds(room).includes(ev.getId() ?? "");
@@ -316,7 +320,7 @@ export default function Message({
 
       {!redacted && !ev.isSending() && (
         <div className="msg-actions" onClick={(e) => e.stopPropagation()}>
-          {!encryptedUnreadable && (
+          {!encryptedUnreadable && reactionsOn && (
             <>
               {quick.slice(0, 4).map((k) => (
                 <button key={k} className="act emoji" onClick={() => react(k)} title={tr("Реакция {0}", k)}>
@@ -479,6 +483,7 @@ function MessageMenu({
   const cap = can.readable && hasMedia ? captionOf(content) : null;
   const saved = dl.status === "done" && !!dl.path && canOpenFiles();
   const sending = ev.isSending();
+  const pluginActs = usePluginActions();
 
   const items: MenuItem[] = [
     { label: tr("Ответить"), icon: <Reply size={15} />, onClick: act.reply, hidden: sending || ev.isRedacted() },
@@ -521,6 +526,16 @@ function MessageMenu({
     },
     { label: tr("Сохранить как…"), icon: <FolderInput size={15} />, onClick: () => void saveContent(client, content, true), hidden: !hasMedia || !canSaveAs() },
 
+    // плагины
+    ...pluginActs.map((a, i) => ({
+      sep: i === 0,
+      label: a.label,
+      icon: <Puzzle size={15} />,
+      hint: a.plugin,
+      onClick: () => void runPluginAction(a, ev, notice),
+      hidden: !isText || sending,
+    })),
+
     // управление
     { sep: true, label: tr("Изменить"), icon: <Pencil size={15} />, onClick: act.edit, hidden: !can.edit },
     { label: can.pinned ? tr("Открепить") : tr("Закрепить"), icon: can.pinned ? <PinOff size={15} /> : <Pin size={15} />, onClick: act.pin, hidden: !can.pin },
@@ -542,7 +557,7 @@ function MessageMenu({
 
   const quick = getQuickReactions();
   const header =
-    can.readable && !sending ? (
+    can.readable && !sending && feature("reactions") ? (
       <div className="popup-reacts">
         {quick.map((k) => (
           <button

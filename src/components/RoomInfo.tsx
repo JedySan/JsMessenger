@@ -23,8 +23,10 @@ import { openDialog } from "./DialogHost";
 import { PopupMenu, Toggle, type MenuItem } from "./ui";
 import { locale, tr } from "../i18n";
 import { ask, notice } from "./Ask";
+import { WidgetsTab } from "./Widgets";
+import { useFeature } from "../features";
 
-type Tab = "members" | "settings";
+type Tab = "members" | "widgets" | "settings";
 
 /** Информация о комнате/пространстве: участники и настройки. */
 export default function RoomInfo({
@@ -41,6 +43,7 @@ export default function RoomInfo({
   onOpenRoom: (roomId: string) => void;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const widgetsOn = useFeature("widgets");
   return (
     <div className="room-info">
       <div className="info-head">
@@ -48,6 +51,11 @@ export default function RoomInfo({
           <button className={tab === "members" ? "on" : ""} onClick={() => setTab("members")}>
             {tr("Участники")}
           </button>
+          {widgetsOn && (
+            <button className={tab === "widgets" ? "on" : ""} onClick={() => setTab("widgets")}>
+              {tr("Виджеты")}
+            </button>
+          )}
           <button className={tab === "settings" ? "on" : ""} onClick={() => setTab("settings")}>
             {tr("Настройки")}
           </button>
@@ -58,6 +66,8 @@ export default function RoomInfo({
       </div>
       {tab === "members" ? (
         <Members client={client} room={room} onOpenRoom={onOpenRoom} />
+      ) : tab === "widgets" && widgetsOn ? (
+        <WidgetsTab client={client} room={room} />
       ) : (
         <Settings client={client} room={room} onLeft={onClose} />
       )}
