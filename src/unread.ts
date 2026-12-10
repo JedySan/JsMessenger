@@ -1,6 +1,6 @@
 // «Отметить непрочитанным», как в Telegram: m.marked_unread (Matrix 1.12) в данных комнаты.
 // Пишем и старое название com.famedly.marked_unread — так отметку видят и другие клиенты (Element, FluffyChat).
-import { ReceiptType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { NotificationCountType, ReceiptType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { getPrefs } from "./prefs";
 
 const TYPES = ["m.marked_unread", "com.famedly.marked_unread"] as const;
@@ -28,9 +28,39 @@ export function sendThreadRead(client: MatrixClient, ev: MatrixEvent): Promise<u
   return client.sendReadReceipt(ev, getPrefs().readReceipts ? ReceiptType.Read : ReceiptType.ReadPrivate);
 }
 
+/**
+ * Самое новое событие комнаты — в основной ленте или в любом треде. Отметку ставим по нему:
+ * ответы в тредах в основную ленту не попадают и бывают новее её последнего сообщения, и если отметить
+ * только ленту, сервер оставит их непрочитанными — чат «висит» в непрочитанных, хотя его открыли.
+ */
+export function latestRoomEvent(room: Room): MatrixEvent | undefined {
+  const sent = (e?: MatrixEvent | null) => !!e && !e.isSending() && !!e.getId()?.startsWith("$");
+  let best = room
+    .getLiveTimeline()
+    .getEvents()
+    .filter((e) => sent(e))
+    .at(-1);
+  for (const t of room.getThreads()) {
+    const r = t.lastReply();
+    if (sent(r) && (!best || r!.getTs() > best.getTs())) best = r!;
+  }
+  return best;
+}
+
+/** Обнулить счётчики у себя сразу (сервер обнулит их сам, но ответ синхронизации приходит позже). */
+export function clearLocalCounts(room: Room) {
+  for (const type of [NotificationCountType.Total, NotificationCountType.Highlight]) {
+    room.setUnreadNotificationCount(type, 0);
+    for (const t of room.getThreads()) room.setThreadUnreadNotificationCount(t.id, type, 0);
+  }
+}
+
 /** «Отметить прочитанным»: отметка о прочтении последнего сообщения (сервер обнулит счётчик) и снятие пометки. */
 export async function markRoomRead(client: MatrixClient, room: Room) {
-  const last = room.getLiveTimeline().getEvents().filter((e) => !e.isSending() && e.getId()?.startsWith("$")).at(-1);
-  if (last) await setReadUpTo(client, room.roomId, last).catch(() => {});
+  const last = latestRoomEvent(room);
+  if (last) {
+    await setReadUpTo(client, room.roomId, last).catch(() => {});
+    clearLocalCounts(room);
+  }
   if (isMarkedUnread(room)) await setMarkedUnread(client, room, false);
 }

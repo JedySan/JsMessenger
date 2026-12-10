@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { Direction, MsgType, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
+import { Direction, MsgType, NotificationCountType, ThreadEvent, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk";
 import { ChevronLeft, Ellipsis, LockKeyhole, MessagesSquare, PanelRight, Search, Upload, Images } from "lucide-react";
 import { useNarrow } from "../hooks";
 import { PopupMenu } from "./ui";
@@ -11,7 +11,7 @@ import Composer, { type ComposerMode } from "./Composer";
 import Message, { effectiveContent } from "./Message";
 import { readInfo } from "../receipts";
 import { linkCaptions } from "../caption";
-import { isMarkedUnread, setMarkedUnread, setReadUpTo } from "../unread";
+import { clearLocalCounts, isMarkedUnread, latestRoomEvent, setMarkedUnread, setReadUpTo } from "../unread";
 import UploadDialog from "./UploadDialog";
 import RoomInfo from "./RoomInfo";
 import { isDirect } from "../rooms";
@@ -108,30 +108,44 @@ export default function RoomView({
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
   }, [lastId, events.length]);
 
-  // Отметка о прочтении последнего сообщения — сразу, если окно активно, иначе когда к нему вернутся
+  // Отметка о прочтении последнего сообщения — сразу, если окно активно, иначе когда к нему вернутся.
+  // Учитываем и ответы в тредах: они новее ленты, и без этого чат оставался в непрочитанных.
   const sentFor = useRef("");
   const unmarking = useRef(false);
+  const [threadTick, setThreadTick] = useState(0);
+  useEffect(() => {
+    const on = () => setThreadTick((x) => x + 1);
+    room.on(ThreadEvent.NewReply, on);
+    room.on(ThreadEvent.New, on);
+    return () => {
+      room.off(ThreadEvent.NewReply, on);
+      room.off(ThreadEvent.New, on);
+    };
+  }, [room]);
   useEffect(() => {
     const send = () => {
-      const last = room.getLiveTimeline().getEvents().at(-1);
       if (!isAppFocused()) return;
       // открыли чат, отмеченный непрочитанным, — пометку снимаем
       if (isMarkedUnread(room) && !unmarking.current) {
         unmarking.current = true;
         void setMarkedUnread(client, room, false).finally(() => (unmarking.current = false));
       }
-      if (!last || last.isSending()) return;
-      if (room.getEventReadUpTo(client.getSafeUserId(), true) === last.getId() && sentFor.current === last.getId()) return; // уже отмечено
+      const last = latestRoomEvent(room);
+      if (!last) return;
+      const unread = room.getUnreadNotificationCount(NotificationCountType.Total) > 0;
+      if (!unread && room.getEventReadUpTo(client.getSafeUserId(), true) === last.getId() && sentFor.current === last.getId()) return; // уже отмечено
       sentFor.current = last.getId()!;
       // Отметка без привязки к треду (как у Element X) + маркер «прочитано до сюда»:
       // по ней сервер обнуляет счётчик непрочитанных и гасит уведомления на телефоне.
-      setReadUpTo(client, room.roomId, last).catch(() => {
-        sentFor.current = "";
-      });
+      setReadUpTo(client, room.roomId, last)
+        .then(() => clearLocalCounts(room))
+        .catch(() => {
+          sentFor.current = "";
+        });
     };
     send();
     return onAppFocus(send);
-  }, [client, room, lastId]);
+  }, [client, room, lastId, threadTick]);
 
   // Мало сообщений, чтобы появилась прокрутка, — подгружаем историю сразу
   useEffect(() => {
