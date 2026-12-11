@@ -17,16 +17,19 @@ PROJECT=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['proje
 [ -n "${PROJECT}" ] || { echo "В ключе нет project_id — это точно ключ сервисного аккаунта?"; exit 1; }
 
 apt-get install -y -qq python3-venv git >/dev/null
-[ -d "${DIR}/venv" ] || python3 -m venv "${DIR}/venv"
-"${DIR}/venv/bin/pip" install -q --upgrade pip
-"${DIR}/venv/bin/pip" install -q "git+https://github.com/element-hq/sygnal@${TAG}"
-# Своя TLS-обвязка Sygnal (SNI и проверка сертификата через info_callback) с новыми pyOpenSSL/Twisted
-# на Python 3.14 рвёт соединение с fcm.googleapis.com. Берём стандартную политику Twisted —
-# она так же проверяет сертификат и имя сервера.
-GCM=$("${DIR}/venv/bin/python" -c "import sygnal.gcmpushkin as m; print(m.__file__)")
-if ! grep -q "BrowserLikePolicyForHTTPS" "${GCM}"; then
-  sed -i 's/contextFactory=tls_client_options_factory,/contextFactory=__import__("twisted.web.client", fromlist=["x"]).BrowserLikePolicyForHTTPS(),/' "${GCM}"
+# Sygnal 0.17 с Twisted 26.x зависает на запросах к FCM, а Twisted 24.x не запускается на Python 3.14
+# (системный в Ubuntu 26.04). Ставим отдельный Python 3.12 через uv и версии, с которыми Sygnal
+# проверяют его авторы (poetry.lock v0.17.0). Системный Python не трогаем.
+[ -x "${DIR}/tools/bin/uv" ] || { python3 -m venv "${DIR}/tools" && "${DIR}/tools/bin/pip" install -q uv; }
+UV="${DIR}/tools/bin/uv"
+export UV_PYTHON_INSTALL_DIR="${DIR}/python" UV_CACHE_DIR="${DIR}/.uv-cache"
+"${UV}" python install -q 3.12
+if [ ! -x "${DIR}/venv/bin/python" ] || ! "${DIR}/venv/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'; then
+  rm -rf "${DIR}/venv"
+  "${UV}" venv -q --python 3.12 "${DIR}/venv"
 fi
+"${UV}" pip install -q --python "${DIR}/venv/bin/python" "git+https://github.com/element-hq/sygnal@${TAG}" "twisted==24.7.0"
+chmod -R a+rX "${DIR}/python" "${DIR}/venv"
 
 mkdir -p "${CONF}"
 # повторный запуск можно с уже установленным ключом: setup.sh /etc/sygnal/firebase-sa.json
