@@ -92,4 +92,4 @@ sleep 2
 echo
 systemctl is-active sygnal
 curl -s -o /dev/null -w "шлюз отвечает: %{http_code} (400 — это нормально: пустой запрос)\n" -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:5000/_matrix/push/v1/notify
-echo "Адрес для приложения: https://$(hostname -f 2>/dev/null || echo jsmessenger.ru)/_matrix/push/v1/notify"
+echo "Адрес для приложения: https://jsmessenger.ru/_matrix/push/v1/notify"
