@@ -50,8 +50,8 @@ Wants=network-online.target
 [Service]
 Environment=SYGNAL_CONF=${CONF}/sygnal.yaml
 ExecStart=${DIR}/venv/bin/python -m sygnal.sygnal
-DynamicUser=yes
-SupplementaryGroups=sygnal
+User=sygnal
+Group=sygnal
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -62,9 +62,11 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 UNIT
 getent group sygnal >/dev/null || groupadd --system sygnal
+id -u sygnal >/dev/null 2>&1 || useradd --system --gid sygnal --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin sygnal
 chgrp sygnal "${CONF}" "${CONF}/firebase-sa.json" "${CONF}/sygnal.yaml"
 chmod 750 "${CONF}"
 systemctl daemon-reload
+systemctl reset-failed sygnal 2>/dev/null || true
 systemctl enable --now sygnal
 systemctl restart sygnal
 
