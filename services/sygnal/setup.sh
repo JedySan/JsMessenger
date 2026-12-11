@@ -19,6 +19,13 @@ apt-get install -y -qq python3-venv git >/dev/null
 [ -d "${DIR}/venv" ] || python3 -m venv "${DIR}/venv"
 "${DIR}/venv/bin/pip" install -q --upgrade pip
 "${DIR}/venv/bin/pip" install -q "git+https://github.com/element-hq/sygnal@${TAG}"
+# Своя TLS-обвязка Sygnal (SNI и проверка сертификата через info_callback) с новыми pyOpenSSL/Twisted
+# на Python 3.14 рвёт соединение с fcm.googleapis.com. Берём стандартную политику Twisted —
+# она так же проверяет сертификат и имя сервера.
+GCM=$("${DIR}/venv/bin/python" -c "import sygnal.gcmpushkin as m; print(m.__file__)")
+if ! grep -q "BrowserLikePolicyForHTTPS" "${GCM}"; then
+  sed -i 's/contextFactory=tls_client_options_factory,/contextFactory=__import__("twisted.web.client", fromlist=["x"]).BrowserLikePolicyForHTTPS(),/' "${GCM}"
+fi
 
 mkdir -p "${CONF}"
 install -m 640 "${SA}" "${CONF}/firebase-sa.json"
