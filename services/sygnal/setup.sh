@@ -5,7 +5,8 @@
 # Matrix-серверы пользователей шлют сюда только идентификаторы событий (формат event_id_only):
 # текст сообщений через шлюз и Google не проходит.
 set -euo pipefail
-SA="${1:?Укажите путь к ключу сервисного аккаунта Firebase (.json)}"
+SA="${1:-/etc/sygnal/firebase-sa.json}"
+[ -f "${SA}" ] || { echo "Нет ключа ${SA}. Укажите путь к ключу сервисного аккаунта Firebase (.json)"; exit 1; }
 DIR=/opt/sygnal
 CONF=/etc/sygnal
 TAG=v0.17.0
@@ -28,7 +29,8 @@ if ! grep -q "BrowserLikePolicyForHTTPS" "${GCM}"; then
 fi
 
 mkdir -p "${CONF}"
-install -m 640 "${SA}" "${CONF}/firebase-sa.json"
+# повторный запуск можно с уже установленным ключом: setup.sh /etc/sygnal/firebase-sa.json
+[ "$(realpath "${SA}")" = "$(realpath -m "${CONF}/firebase-sa.json")" ] || install -m 640 "${SA}" "${CONF}/firebase-sa.json"
 cat > "${CONF}/sygnal.yaml" <<YAML
 log:
   setup:
