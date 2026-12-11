@@ -864,6 +864,8 @@ const en: Record<string, string> = {
   "Нет доступа к микрофону и камере. Разрешите его в настройках системы": "No access to the microphone and camera. Allow it in system settings",
   "Уведомления": "Notifications",
   "Звук новых сообщений": "Sound for new messages",
+  "Уведомления при закрытом приложении": "Notifications when the app is closed",
+  "Через сервер JsMessenger и Google получают только номера сообщений — текст телефон загружает сам": "The JsMessenger server and Google only receive message IDs — the phone downloads the text itself",
   "Звонки всё равно звонят": "Calls still ring",
   "Свои всплывающие уведомления": "In-app pop-up notifications",
   "Как в Telegram; выключено — уведомления системы": "Telegram-style; off — system notifications",

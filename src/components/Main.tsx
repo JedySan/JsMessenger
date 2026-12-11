@@ -50,6 +50,8 @@ import { tr } from "../i18n";
 import { ask, notice } from "./Ask";
 import { useFeature } from "../features";
 import { startPlugins } from "../plugins";
+import { pushSupported, syncPusher, takeOpenRoom } from "../push";
+import { onAppFocus } from "../focus";
 
 export default function Main({
   client,
@@ -121,6 +123,22 @@ export default function Main({
     onNotificationClick((id) => openRef.current(id)).then((f) => (off = f));
     return () => off();
   }, []);
+  // Android: уведомления при закрытом приложении — регистрируемся у Matrix-сервера; включили/выключили
+  // в настройках — перерегистрируемся
+  const pushOn = usePrefs().push;
+  useEffect(() => void syncPusher(client).catch((e) => console.warn("[push]", e)), [client, pushOn]);
+  // открыли нажатием на push-уведомление — показать тот чат
+  useEffect(() => {
+    if (!pushSupported()) return;
+    const check = () =>
+      void takeOpenRoom().then((r) => {
+        if (r && (!r.user || r.user === client.getSafeUserId())) openRef.current(r.room);
+        else if (r?.user) onOpenInAccount(r.user, r.room);
+      });
+    check();
+    return onAppFocus(check);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
   // Счётчик на иконке в Dock — после каждого обновления данных
   useEffect(() => updateBadge(client));
 

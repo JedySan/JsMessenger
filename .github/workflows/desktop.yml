@@ -218,6 +218,9 @@ jobs:
         with:
           workspaces: src-tauri
       - name: Сборка APK
+        env:
+          # настройки Firebase для push-уведомлений (секрет репозитория); нет секрета — сборка без push
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -o pipefail
           {

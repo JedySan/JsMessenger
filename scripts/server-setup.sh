@@ -97,6 +97,12 @@ server {
         proxy_set_header Host \$host;
         client_max_body_size 25m; # голосовые на расшифровку
     }
+    # push-шлюз Sygnal для Android-уведомлений (services/sygnal/setup.sh); пока его нет — 502
+    location /_matrix/push/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header Host \$host;
+    }
     location ^~ /admin { # ^~: иначе admin.css и картинки отзывов уйдут в правило для статики ниже
         proxy_pass http://127.0.0.1:8787;
         proxy_set_header X-Real-IP \$remote_addr;

@@ -28,6 +28,7 @@ import { ACCENTS, ZOOMS } from "../appearance";
 import { electron, isDesktop, isMobile } from "../platform";
 import { LANGS, lang, setLang, tr } from "../i18n";
 import { DevicePickers } from "./CallDevices";
+import { pushSupported } from "../push";
 import { saveDevice, savedDevice, type DeviceKind } from "../devices";
 import { testNotification } from "../notifications";
 import { isAutostartEnabled, setAutostart } from "../desktop";
@@ -548,6 +549,14 @@ function Notify() {
       <Group title={tr("Уведомления")}>
         <Toggle checked={p.sound} onChange={(v) => setPref("sound", v)} label={tr("Звук новых сообщений")} />
         <Toggle checked={muted} onChange={(v) => setPref("muteUntil", v ? -1 : 0)} label={tr("Не беспокоить")} hint={tr("Звонки всё равно звонят")} />
+        {pushSupported() && (
+          <Toggle
+            checked={p.push}
+            onChange={(v) => setPref("push", v)}
+            label={tr("Уведомления при закрытом приложении")}
+            hint={tr("Через сервер JsMessenger и Google получают только номера сообщений — текст телефон загружает сам")}
+          />
+        )}
         {electron() && (
           <Toggle
             checked={p.notifyStyle === "popup"}

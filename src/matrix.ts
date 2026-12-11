@@ -11,6 +11,7 @@ import {
 import { getPrefs, onPrefs } from "./prefs";
 import { decodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api/recovery-key";
 import { tr } from "./i18n";
+import { removePusher } from "./push";
 import { secretDelete, secretGet, secretSet, secureStoreAvailable } from "./secrets";
 
 /** Сервер по умолчанию задаётся при сборке: VITE_DEFAULT_SERVER=matrix.example.com npm run tauri build */
@@ -347,6 +348,7 @@ export async function logout(userId: string): Promise<void> {
   const stored = readAll().find((s) => s.userId === userId);
   const prefix = stored ? cryptoPrefix(stored as Session) : legacyPrefix(userId);
   if (client) {
+    await removePusher(client).catch(() => {}); // Android: перестать слать push на этот телефон
     client.stopClient();
     try {
       await client.logout(true);

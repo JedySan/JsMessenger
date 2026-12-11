@@ -44,6 +44,8 @@ export interface Prefs {
   features: Record<string, boolean>;
   /** тема оформления из файла (themes.ts), "" — без неё */
   customTheme: string;
+  /** Android: уведомления при закрытом приложении (push через Firebase) */
+  push: boolean;
 }
 const KEY = "jsm.prefs";
 const DEFAULTS: Prefs = {
@@ -64,6 +66,7 @@ const DEFAULTS: Prefs = {
   presence: true,
   features: {},
   customTheme: "",
+  push: true,
 };
 
 let prefs: Prefs = (() => {
